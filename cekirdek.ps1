@@ -97,9 +97,21 @@ function Save-WuyUygulamaListesi($Liste) {
     Write-WuyJson (Join-Path $script:WuyVeri 'uygulamalar.json') @($Liste)
 }
 
+$script:WuyTemalar = 'Sistem', 'Klasik Açık', 'Klasik Koyu', 'Tokyo Night', 'Tokyo Night Açık'
+
+# 0.1.0'ın "Açık" ve "Koyu" adlarını yenilerine çevirir; tanınmayan ad Sistem olur.
+function Get-WuyTemaAdi([string]$Ad) {
+    switch ($Ad) {
+        'Açık'  { 'Klasik Açık' }
+        'Koyu'  { 'Klasik Koyu' }
+        default { if ($Ad -in $script:WuyTemalar) { $Ad } else { 'Sistem' } }
+    }
+}
+
 function Get-WuyAyar {
     $a = Read-WuyJson (Join-Path $script:WuyVeri 'ayarlar.json') $null
     if (-not $a) { $a = [pscustomobject]@{ Tema = 'Sistem' } }
+    $a | Add-Member -NotePropertyName Tema -NotePropertyValue (Get-WuyTemaAdi $a.Tema) -Force
     $a
 }
 
@@ -340,6 +352,9 @@ namespace Wuy {
         [DllImport("shell32.dll", PreserveSig = false)]
         static extern void SHGetPropertyStoreFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string yol,
             IntPtr bc, int bayrak, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ps);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmSetWindowAttribute(IntPtr pencere, int oznitelik, ref int deger, int boyut);
 
         public static void KisayolKimligi(string lnk, string id) {
             Guid iid = typeof(IPropertyStore).GUID;

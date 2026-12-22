@@ -8,17 +8,19 @@
   Kayıt defterine, tarayıcıların kendi profillerine ve sistem ayarlarına dokunmaz.
 
   Test parametreleri: -VeriKlasoru / -KisayolKlasoru başka klasöre yönlendirir,
-  -EkranGoruntusu <png> pencereyi çizip resmini kaydeder ve kapanır, -Tema Sistem|Açık|Koyu.
+  -EkranGoruntusu <png> pencereyi çizip resmini kaydeder ve kapanır,
+  -Tema Sistem|'Klasik Açık'|'Klasik Koyu'|'Tokyo Night'|'Tokyo Night Açık'.
 #>
 #Requires -Version 7.5
 param(
     [string]$VeriKlasoru,
     [string]$KisayolKlasoru,
     [string]$EkranGoruntusu,
-    [ValidateSet('Sistem', 'Açık', 'Koyu')][string]$Tema
+    [ValidateSet('Sistem', 'Klasik Açık', 'Klasik Koyu', 'Tokyo Night', 'Tokyo Night Açık')][string]$Tema
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'cekirdek.ps1')
+. (Join-Path $PSScriptRoot 'tema.ps1')
 Set-WuyKlasor $VeriKlasoru $KisayolKlasoru
 
 # Görev çubuğunda pwsh yerine bu uygulama olarak görünmek için (kur.ps1 kısayola aynı kimliği yazar)
@@ -37,11 +39,8 @@ if (Test-Path -LiteralPath $simgeDosyasi) {
 function ConvertFrom-WuyXaml([string]$Xaml) {
     $p = [Windows.Markup.XamlReader]::Parse($Xaml)
     if ($script:WuyPencereSimgesi) { $p.Icon = $script:WuyPencereSimgesi }
+    Register-WuyTemaPenceresi $p
     $p
-}
-
-function Get-WuyTemaModu([string]$Ad) {
-    switch ($Ad) { 'Açık' { [Windows.ThemeMode]::Light } 'Koyu' { [Windows.ThemeMode]::Dark } default { [Windows.ThemeMode]::System } }
 }
 
 function Get-WuyResimKaynagi([string]$Dosya) {
@@ -159,11 +158,7 @@ $anaXaml = @'
     <DockPanel Grid.Row="0" Margin="0,0,0,14">
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
         <TextBlock Text="Tema" VerticalAlignment="Center" Margin="0,0,8,0" Opacity="0.75"/>
-        <ComboBox x:Name="Tema" Width="110">
-          <ComboBoxItem Content="Sistem"/>
-          <ComboBoxItem Content="Açık"/>
-          <ComboBoxItem Content="Koyu"/>
-        </ComboBox>
+        <ComboBox x:Name="Tema" Width="170"/>
       </StackPanel>
       <StackPanel>
         <TextBlock Text="Web Uygulamaları" FontSize="22" FontWeight="SemiBold"/>
@@ -344,7 +339,7 @@ if (-not [Windows.Application]::Current) { $app = [Windows.Application]::new() }
 $app.ShutdownMode = 'OnMainWindowClose'
 $ayar = Get-WuyAyar
 if ($Tema) { $ayar.Tema = $Tema }
-$app.ThemeMode = Get-WuyTemaModu $ayar.Tema
+Set-WuyTema $app $ayar.Tema
 
 $ana = ConvertFrom-WuyXaml $anaXaml
 $a = @{}; foreach ($n in 'Tema', 'Ozet', 'Liste', 'Bos', 'Ekle', 'Duzenle', 'Calistir', 'Eklenti', 'Sil', 'Klasor') { $a[$n] = $ana.FindName($n) }
@@ -372,10 +367,11 @@ $a.Liste.Add_SelectionChanged({
 })
 $a.Liste.Add_MouseDoubleClick({ if ($a.Liste.SelectedItem) { Start-WuyUygulama $a.Liste.SelectedItem.Kayit } })
 
-$a.Tema.SelectedIndex = [Array]::IndexOf(@('Sistem', 'Açık', 'Koyu'), $ayar.Tema)
+$a.Tema.ItemsSource = $script:WuyTemalar
+$a.Tema.SelectedItem = $ayar.Tema
 $a.Tema.Add_SelectionChanged({
-    $ayar.Tema = $a.Tema.SelectedItem.Content
-    $app.ThemeMode = Get-WuyTemaModu $ayar.Tema
+    $ayar.Tema = [string]$a.Tema.SelectedItem
+    Set-WuyTema $app $ayar.Tema
     try { Save-WuyAyar $ayar } catch { }
 })
 
@@ -417,10 +413,7 @@ function Save-WuyGoruntu($Pencere, [string]$Dosya) {
         $rtb = [Windows.Media.Imaging.RenderTargetBitmap]::new([int]$kok.ActualWidth, [int]$kok.ActualHeight, 96, 96, 'Pbgra32')
         $gorsel = [Windows.Media.DrawingVisual]::new()
         $dc = $gorsel.RenderOpen()
-        $zemin = if ($app.ThemeMode -eq [Windows.ThemeMode]::Dark -or ($app.ThemeMode -eq [Windows.ThemeMode]::System -and
-                     (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize).AppsUseLightTheme -eq 0)) {
-            [Windows.Media.Brushes]::Black } else { [Windows.Media.Brushes]::White }
-        $dc.DrawRectangle($zemin, $null, [Windows.Rect]::new(0, 0, $kok.ActualWidth, $kok.ActualHeight))
+        $dc.DrawRectangle($Pencere.Background, $null, [Windows.Rect]::new(0, 0, $kok.ActualWidth, $kok.ActualHeight))
         $dc.DrawRectangle([Windows.Media.VisualBrush]::new($kok), $null, [Windows.Rect]::new(0, 0, $kok.ActualWidth, $kok.ActualHeight))
         $dc.Close()
         $rtb.Render($gorsel)

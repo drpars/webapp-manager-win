@@ -58,6 +58,13 @@ foreach ($tar in ($t | Group-Object Motor | ForEach-Object { $_.Group[0] })) {
     Assert-Wuy (@(Get-WuyUygulama).Count -ge 1) 'kayıt listede'
 }
 
+"`nTema ayarı"
+Assert-Wuy ((Get-WuyAyar).Tema -eq 'Sistem') 'ayar yokken Sistem'
+foreach ($c in @('Açık', 'Klasik Açık'), @('Koyu', 'Klasik Koyu'), @('Tokyo Night', 'Tokyo Night'), @('Bilinmeyen', 'Sistem')) {
+    Save-WuyAyar ([pscustomobject]@{ Tema = $c[0] })
+    Assert-Wuy ((Get-WuyAyar).Tema -eq $c[1]) "$($c[0]) → $($c[1])"
+}
+
 "`nHata denetimleri"
 $k = New-WuyKayit; $k.Ad = 'X'; $k.Url = 'ftp://a'; $k.Exe = $t[0].Exe
 try { Save-WuyUygulama $k $null | Out-Null; Assert-Wuy $false 'geçersiz adres reddedildi' } catch { Assert-Wuy $true 'geçersiz adres reddedildi' }

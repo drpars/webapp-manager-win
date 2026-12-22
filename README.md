@@ -1,11 +1,13 @@
 # Web Uygulaması Yöneticisi
 
 Web sitelerini Windows'ta **ayrı profilli masaüstü uygulamalarına** çeviren küçük bir araç.
-Linux Mint'in Webapp Manager'ından esinlenildi. PowerShell 7 ve WPF ile yazıldı, açık ve koyu temayı destekler.
+Linux Mint'in Webapp Manager'ından esinlenildi. PowerShell 7 ve WPF ile yazıldı, klasik ve Tokyo Night temaları var (açık ve koyu).
 
 <p>
-  <img src="docs/koyu.png" width="49%" alt="Koyu tema">
-  <img src="docs/acik.png" width="49%" alt="Açık tema">
+  <img src="docs/tokyo-night.png" width="49%" alt="Tokyo Night">
+  <img src="docs/tokyo-night-acik.png" width="49%" alt="Tokyo Night Açık">
+  <img src="docs/koyu.png" width="49%" alt="Klasik Koyu">
+  <img src="docs/acik.png" width="49%" alt="Klasik Açık">
 </p>
 
 ## Ne yapar?
@@ -30,6 +32,11 @@ Linux Mint'in Webapp Manager'ından esinlenildi. PowerShell 7 ve WPF ile yazıld
   <img src="docs/koyu.duzenle.png" width="49%" alt="Düzenleme penceresi">
   <img src="docs/koyu.sil.png" width="49%" alt="Silme sorusu">
 </p>
+
+## Temalar
+
+**Sistem** (Windows'un açık/koyu ayarını izler), **Klasik Açık**, **Klasik Koyu**, **Tokyo Night** ve **Tokyo Night Açık**.
+Pencere ve menüler aynı paleti kullanır, duvar kağıdından renk almaz. Paletler `tema.ps1` dosyasındaki `$WuyPaletler` tablosundadır.
 
 ## Gereksinimler
 
@@ -86,14 +93,14 @@ pwsh -NoProfile -File .\test\test-cekirdek.ps1 -Ag   # çekirdek işlevleri geç
 pwsh -NoProfile -File .\araclar\olustur-simge.ps1    # simge.ico'yu yeniden çizer
 ```
 
-`WebUygulamaYoneticisi.ps1 -VeriKlasoru <klasör> -KisayolKlasoru <klasör> -Tema Koyu -EkranGoruntusu <png>`
+`WebUygulamaYoneticisi.ps1 -VeriKlasoru <klasör> -KisayolKlasoru <klasör> -Tema 'Tokyo Night' -EkranGoruntusu <png>`
 gerçek verilere dokunmadan pencereleri çizip resmini kaydeder.
 
 ---
 
 **English:** A small PowerShell 7 + WPF tool for Windows, inspired by Linux Mint's Webapp Manager.
 It turns websites into desktop apps. Each app runs in its own browser profile, Chromium-based or Firefox-based,
-and gets a Start menu shortcut. Light and dark themes are supported. The UI is in Turkish.
+and gets a Start menu shortcut. Classic and Tokyo Night themes are included, each in light and dark. The UI is in Turkish.
 
 ## Lisans
 
