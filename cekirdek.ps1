@@ -238,6 +238,7 @@ function Initialize-WuyGeckoProfil($U) {
         'user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);'
         'user_pref("browser.tabs.warnOnClose", false);'
         'user_pref("browser.translations.automaticallyPopup", false);'
+        'user_pref("media.videocontrols.picture-in-picture.video-toggle.enabled", false);'
         'user_pref("browser.toolbars.bookmarks.visibility", "never");'
     )
     [IO.File]::WriteAllLines((Join-Path $profil 'user.js'), $tercihler, $script:Utf8)
