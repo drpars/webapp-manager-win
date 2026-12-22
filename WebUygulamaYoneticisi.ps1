@@ -230,9 +230,9 @@ $duzenXaml = @'
         <Button x:Name="SimgeVarsayilan" Content="Varsayılan"/>
       </StackPanel>
     </StackPanel>
-    <CheckBox x:Name="TamPencere" Margin="0,16,0,0"
-              Content="Tam tarayıcı penceresi (adres çubuğu ve eklenti düğmeleri görünür)"/>
-    <CheckBox x:Name="Masaustu" Margin="0,6,0,0" Content="Masaüstüne de kısayol koy"/>
+    <TextBlock Text="Pencere türü" Margin="0,12,0,4"/>
+    <ComboBox x:Name="Pencere" DisplayMemberPath="Yazi" HorizontalAlignment="Stretch"/>
+    <CheckBox x:Name="Masaustu" Margin="0,14,0,0" Content="Masaüstüne de kısayol koy"/>
     <TextBlock x:Name="Bilgi" Margin="0,12,0,0" TextWrapping="Wrap" Opacity="0.75"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
       <Button x:Name="Kaydet" Content="Kaydet" MinWidth="90" IsDefault="True" Margin="0,0,8,0"/>
@@ -246,13 +246,13 @@ function Show-WuyDuzenle($Kayit, $Sahip) {
     $w = ConvertFrom-WuyXaml $duzenXaml
     $w.Owner = $Sahip
     $e = @{}; foreach ($n in 'Ad', 'Url', 'Tarayici', 'Onizleme', 'SimgeSite', 'SimgeDosya', 'SimgeVarsayilan',
-                             'TamPencere', 'Masaustu', 'Bilgi', 'Kaydet', 'Iptal') { $e[$n] = $w.FindName($n) }
+                             'Pencere', 'Masaustu', 'Bilgi', 'Kaydet', 'Iptal') { $e[$n] = $w.FindName($n) }
     Use-WuyAccent $e.Kaydet
 
     $yeni = -not $Kayit.Id
     $w.Title = if ($yeni) { 'Yeni web uygulaması' } else { "Düzenle: $($Kayit.Ad)" }
     $e.Ad.Text = $Kayit.Ad; $e.Url.Text = $Kayit.Url
-    $e.TamPencere.IsChecked = [bool]$Kayit.TamPencere; $e.Masaustu.IsChecked = [bool]$Kayit.Masaustu
+    $e.Masaustu.IsChecked = [bool]$Kayit.Masaustu
 
     $tarayicilar = @(Get-WuyTarayici | ForEach-Object {
         $_ | Add-Member -NotePropertyName Gorunen -NotePropertyValue ("$($_.Ad)  ·  " +
@@ -279,9 +279,18 @@ function Show-WuyDuzenle($Kayit, $Sahip) {
     }
     $tarayiciDegisti = {
         & $onizle
-        $e.TamPencere.Content = if ($e.Tarayici.SelectedItem.Motor -eq 'gecko') {
-            'Araç çubuklarını göster (adres çubuğu ve eklenti düğmeleri)' } else {
-            'Tam tarayıcı penceresi (adres çubuğu ve eklenti düğmeleri görünür)' }
+        # Seçili tür yeni tarayıcıda yoksa ilkine döner
+        $tur = if ($e.Pencere.SelectedItem) { $e.Pencere.SelectedItem.Tur } else { $Kayit.Pencere }
+        $turler = @(
+            [pscustomobject]@{ Tur = 'sayfa'; Yazi = 'Yalnızca sayfa' }
+            if ($e.Tarayici.SelectedItem -and (Test-WuyDugmeli $e.Tarayici.SelectedItem.Exe)) {
+                [pscustomobject]@{ Tur = 'dugmeli'; Yazi = 'Düğmeli  ·  geri, yenile, uzantılar' }
+            }
+            [pscustomobject]@{ Tur = 'tam'; Yazi = 'Tam pencere  ·  adres çubuğu ve eklenti düğmeleri' }
+        )
+        $e.Pencere.ItemsSource = $turler
+        $secilen = $turler | Where-Object Tur -eq $tur | Select-Object -First 1
+        $e.Pencere.SelectedItem = if ($secilen) { $secilen } else { $turler[0] }
     }
     & $tarayiciDegisti
     $e.Tarayici.Add_SelectionChanged($tarayiciDegisti)
@@ -315,7 +324,7 @@ function Show-WuyDuzenle($Kayit, $Sahip) {
             if (-not $t) { throw 'Kurulu bir tarayıcı seçin.' }
             $k = [pscustomobject]@{
                 Id = $Kayit.Id; Ad = $e.Ad.Text; Url = $e.Url.Text.Trim(); TarayiciAd = $t.Ad; Exe = $t.Exe
-                Motor = $t.Motor; TamPencere = [bool]$e.TamPencere.IsChecked; Masaustu = [bool]$e.Masaustu.IsChecked
+                Motor = $t.Motor; Pencere = $e.Pencere.SelectedItem.Tur; SekmeId = $Kayit.SekmeId; Masaustu = [bool]$e.Masaustu.IsChecked
                 Olusturma = $Kayit.Olusturma
             }
             if ($durum.Varsayilan -and $k.Id) {
@@ -350,7 +359,7 @@ function Update-WuyListe([string]$SecilecekId) {
     $ogeler = foreach ($k in $kayitlar) {
         $simge = Get-WuyResimKaynagi (Get-WuySimgeYolu $k.Id)
         if (-not $simge) { $simge = Get-WuyResimKaynagi $k.Exe }
-        $tur = if ($k.TamPencere) { 'tam pencere' } else { 'uygulama penceresi' }
+        $tur = switch ($k.Pencere) { 'tam' { 'tam pencere' } 'dugmeli' { 'düğmeli pencere' } default { 'uygulama penceresi' } }
         [pscustomobject]@{ Ad = $k.Ad; Alt = "$($k.Url)   ·   $($k.TarayiciAd), $tur"; Simge = $simge; Kayit = $k }
     }
     $a.Liste.ItemsSource = @($ogeler)

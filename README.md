@@ -26,7 +26,15 @@ Linux Mint'in Webapp Manager'ından esinlenildi. PowerShell 7 ve WPF ile yazıld
 | Chromium (Edge, Chrome, Brave, Vivaldi) | `--user-data-dir` | `--app`: adres çubuğu olmayan uygulama penceresi |
 | Firefox tabanlı (Firefox, Zen, LibreWolf) | `-profile` | Profile yazılan `userChrome.css` araç çubuklarını gizler |
 
-İstersen her uygulamada adres çubuğu ve eklenti düğmeleri açık bırakılabilir.
+**Pencere türü** her uygulama için ayrı seçilir:
+
+| Tür | Görünüm | Tarayıcı |
+|---|---|---|
+| Yalnızca sayfa | Başlık çubuğu ve site | hepsi |
+| Düğmeli | Geri, ileri, yenile, adres, uzantılar; başlık çubuğuyla tek satırda | yalnızca Firefox |
+| Tam pencere | Adres çubuğu ve eklenti düğmeleri | hepsi |
+
+"Düğmeli", Firefox'un kendi web uygulaması penceresidir (`-taskbar-tab`), ama uygulamanın ayrı profilinde açılır.
 
 <p>
   <img src="docs/koyu.duzenle.png" width="49%" alt="Düzenleme penceresi">
@@ -81,8 +89,10 @@ Remove-Item -Recurse "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Web Uyg
 
 ## Bilinen sınırlar
 
-- Firefox tabanlı uygulamalar görev çubuğunda tarayıcının kendi grubunda görünür.
-  Firefox'un yerleşik "web uygulaması" özelliği belgelenmemiş olduğu için kullanılmadı.
+- "Yalnızca sayfa" ve "Tam pencere" türündeki Firefox uygulamaları görev çubuğunda tarayıcının kendi grubunda görünür.
+  "Düğmeli" pencere ve kısayolu kendi kimliğini taşır.
+- Firefox "Düğmeli" pencerenin parametresini dışarıdan kullanım için belgelemiyor; Firefox 162 ile denendi.
+  Bir güncelleme bozarsa uygulamayı düzenleyip başka bir pencere türü seç, profil korunur.
 - Zen'de araç çubuğu gizleme denenmedi.
 - SVG simgeler desteklenmiyor.
 

@@ -45,7 +45,7 @@ foreach ($tar in ($t | Group-Object Motor | ForEach-Object { $_.Group[0] })) {
         Assert-Wuy ($s.Arguments -match '--app=') 'uygulama penceresi kipi'
     }
     # Yeniden adlandırma ve tam pencere
-    $k.Ad = "Yeni ad $($tar.Motor)"; $k.TamPencere = $true
+    $k.Ad = "Yeni ad $($tar.Motor)"; $k.Pencere = 'tam'
     $k = Save-WuyUygulama $k $null
     Assert-Wuy (-not (Test-Path $lnk)) 'eski kısayol kaldırıldı'
     $lnk2 = Join-Path $Klasor "kisayol\$($k.Ad).lnk"
@@ -57,6 +57,37 @@ foreach ($tar in ($t | Group-Object Motor | ForEach-Object { $_.Group[0] })) {
     }
     Assert-Wuy (@(Get-WuyUygulama).Count -ge 1) 'kayıt listede'
 }
+
+"`nDüğmeli pencere"
+$ff = $t | Where-Object { Test-WuyDugmeli $_.Exe } | Select-Object -First 1
+$baska = $t | Where-Object { -not (Test-WuyDugmeli $_.Exe) } | Select-Object -First 1
+if ($ff) {
+    $k = New-WuyKayit; $k.Ad = 'Düğmeli'; $k.Url = 'https://example.com/a?b=1'; $k.TarayiciAd = $ff.Ad; $k.Exe = $ff.Exe; $k.Pencere = 'dugmeli'
+    $k = Save-WuyUygulama $k $png; $id = $k.SekmeId; $p = Get-WuyProfilYolu $k.Id
+    $arg = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $Klasor "kisayol\$($k.Ad).lnk")).Arguments
+    Assert-Wuy ($arg -match "^-taskbar-tab $id -new-window") 'kısayol parametreleri'
+    $j = Get-Content (Join-Path $p 'taskbartabs\taskbartabs.json') -Raw | ConvertFrom-Json
+    Assert-Wuy ($j.taskbarTabs.Count -eq 1 -and $j.taskbarTabs[0].id -eq $id -and $j.taskbarTabs[0].scopes[0].hostname -eq 'example.com') 'Firefox kaydı'
+    Assert-Wuy ((Get-Content (Join-Path $p 'user.js') -Raw) -match 'blankWindow", false') 'erken boş pencere kapalı'
+    Assert-Wuy (Test-Path (Join-Path $p "taskbartabs\icons\$id.ico")) 'pencere simgesi profilde'
+    Assert-Wuy ((Get-Content (Join-Path $p 'chrome\userChrome.css') -Raw) -notmatch 'collapse') 'araç çubukları gizlenmiyor'
+    $k = Get-WuyUygulama | Where-Object Id -eq $k.Id; $k.Url = 'https://example.org/'; $k = Save-WuyUygulama $k $null
+    $j = Get-Content (Join-Path $p 'taskbartabs\taskbartabs.json') -Raw | ConvertFrom-Json
+    Assert-Wuy ($k.SekmeId -eq $id -and @($j.taskbarTabs).Count -eq 1 -and $j.taskbarTabs[0].startUrl -eq 'https://example.org/') 'düzenlemede kimlik korunur, kayıt yenilenir'
+    $k.Pencere = 'sayfa'; $k = Save-WuyUygulama $k $null
+    Assert-Wuy ((Get-Content (Join-Path $p 'user.js') -Raw) -match 'taskbarTabs.enabled", false' -and (Get-WuyArguman $k) -notmatch 'taskbar-tab') 'yalnızca sayfaya geri dönüş'
+}
+if ($baska) {
+    $k = New-WuyKayit; $k.Ad = 'Olmaz'; $k.Url = 'https://example.com'; $k.Exe = $baska.Exe; $k.Pencere = 'dugmeli'
+    try { Save-WuyUygulama $k $null | Out-Null; Assert-Wuy $false 'Firefox dışında reddedildi' } catch { Assert-Wuy $true 'Firefox dışında reddedildi' }
+}
+
+"`nEski kayıt (0.1.0)"
+$once = Get-WuyUygulama
+Save-WuyUygulamaListesi @([pscustomobject]@{ Id = 'e1'; Ad = 'E1'; TamPencere = $true }, [pscustomobject]@{ Id = 'e2'; Ad = 'E2'; TamPencere = $false })
+$e = Get-WuyUygulama
+Assert-Wuy ($e[0].Pencere -eq 'tam' -and $e[1].Pencere -eq 'sayfa' -and $null -eq $e[0].psobject.Properties['TamPencere']) 'TamPencere → Pencere'
+Save-WuyUygulamaListesi $once
 
 "`nTema ayarı"
 Assert-Wuy ((Get-WuyAyar).Tema -eq 'Sistem') 'ayar yokken Sistem'

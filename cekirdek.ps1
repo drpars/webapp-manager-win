@@ -10,6 +10,12 @@
   Tarayıcı türleri:
     chromium (Edge, Chrome, Brave, Vivaldi…): --user-data-dir ile ayrı profil, --app ile adres çubuksuz pencere.
     gecko    (Firefox, Zen, LibreWolf…)     : -profile ile ayrı profil, userChrome.css ile araç çubukları gizlenir.
+
+  Pencere türleri (kayıttaki Pencere alanı):
+    sayfa    yalnızca site
+    dugmeli  Firefox'un kendi web uygulaması penceresi (-taskbar-tab): geri, yenile, uzantılar tek satırda.
+             Firefox bunu dışarıdan kullanım için belgelemiyor; yalnızca Firefox'ta açılır (162 ile denendi).
+    tam      adres çubuğu ve eklenti düğmeleri görünen tarayıcı penceresi
 #>
 
 $script:WuySurum   = '0.1.0'
@@ -88,10 +94,20 @@ function Write-WuyJson([string]$Dosya, $Nesne) {
     [IO.File]::WriteAllText($Dosya, ($Nesne | ConvertTo-Json -Depth 5), $script:Utf8)
 }
 
+# 0.1.0 kayıtlarındaki TamPencere (doğru/yanlış) alanını Pencere türüne çevirir.
 function Get-WuyUygulama {
     $liste = Read-WuyJson (Join-Path $script:WuyVeri 'uygulamalar.json') @()
-    @($liste | Where-Object { $_ })
+    @($liste | Where-Object { $_ } | ForEach-Object {
+        if (-not $_.Pencere) {
+            $_ | Add-Member -NotePropertyName Pencere -NotePropertyValue ($_.TamPencere ? 'tam' : 'sayfa') -Force
+            $_.psobject.Properties.Remove('TamPencere')
+        }
+        if ($null -eq $_.SekmeId) { $_ | Add-Member -NotePropertyName SekmeId -NotePropertyValue '' -Force }
+        $_
+    })
 }
+
+function Test-WuyDugmeli([string]$Exe) { [IO.Path]::GetFileNameWithoutExtension($Exe) -eq 'firefox' }
 
 function Save-WuyUygulamaListesi($Liste) {
     Write-WuyJson (Join-Path $script:WuyVeri 'uygulamalar.json') @($Liste)
@@ -196,7 +212,9 @@ function Get-WuyArguman($U, [switch]$TamPencere) {
     $profil = Get-WuyProfilYolu $U.Id
     if ($U.Motor -eq 'chromium') {
         $ortak = "--user-data-dir=`"$profil`" --no-first-run --no-default-browser-check"
-        if ($U.TamPencere -or $TamPencere) { "$ortak `"$($U.Url)`"" } else { "$ortak --app=`"$($U.Url)`"" }
+        if ($U.Pencere -eq 'tam' -or $TamPencere) { "$ortak `"$($U.Url)`"" } else { "$ortak --app=`"$($U.Url)`"" }
+    } elseif ($U.Pencere -eq 'dugmeli') {
+        "-taskbar-tab $($U.SekmeId) -new-window `"$($U.Url)`" -profile `"$profil`" -container 0"
     } else {
         "-profile `"$profil`" -new-window `"$($U.Url)`""
     }
@@ -205,10 +223,15 @@ function Get-WuyArguman($U, [switch]$TamPencere) {
 function Initialize-WuyGeckoProfil($U) {
     $profil = Get-WuyProfilYolu $U.Id
     New-Item -ItemType Directory -Force (Join-Path $profil 'chrome') | Out-Null
+    $dugmeli = $U.Pencere -eq 'dugmeli'
+    # user.js değerleri profile kalıcı işlenir; tür değişince eskisi kalmasın diye türe bağlı olanlar her seferinde yazılır.
+    # blankWindow: Firefox açılışta önce boş bir pencere gösterir; düğmeli pencerede onu kullanamayıp kapatıyor (aç-kapan).
     $tercihler = @(
         '// Web Uygulamasi Yoneticisi tarafindan yazilir; her duzenlemede yeniden olusur.'
         'user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);'
-        'user_pref("browser.tabs.inTitlebar", 0);'
+        "user_pref(`"browser.tabs.inTitlebar`", $($dugmeli ? 1 : 0));"
+        "user_pref(`"browser.taskbarTabs.enabled`", $($dugmeli ? 'true' : 'false'));"
+        "user_pref(`"browser.startup.blankWindow`", $($dugmeli ? 'false' : 'true'));"
         'user_pref("browser.shell.checkDefaultBrowser", false);'
         'user_pref("browser.aboutwelcome.enabled", false);'
         'user_pref("browser.startup.homepage_override.mstone", "ignore");'
@@ -217,13 +240,37 @@ function Initialize-WuyGeckoProfil($U) {
         'user_pref("browser.toolbars.bookmarks.visibility", "never");'
     )
     [IO.File]::WriteAllLines((Join-Path $profil 'user.js'), $tercihler, $script:Utf8)
-    $css = if ($U.TamPencere) {
+    if ($dugmeli) { Write-WuySekmeKaydi $U $profil }
+    $css = if ($dugmeli) {
+        '/* Firefox kendi web uygulaması penceresini çizer. */'
+    } elseif ($U.Pencere -eq 'tam') {
         '#TabsToolbar { visibility: collapse !important; }'
     } else {
         '#navigator-toolbox, #TabsToolbar, #nav-bar, #PersonalToolbar { visibility: collapse !important; }'
     }
     [IO.File]::WriteAllText((Join-Path $profil 'chrome\userChrome.css'),
         "/* Web Uygulamasi Yoneticisi */`n$css`n", $script:Utf8)
+}
+
+# Firefox'un web uygulaması kaydı. Profildeki başka kayıtlar korunur.
+function Write-WuySekmeKaydi($U, [string]$Profil) {
+    $dosya = Join-Path $Profil 'taskbartabs\taskbartabs.json'
+    $var = Read-WuyJson $dosya $null
+    $digerleri = @($var.taskbarTabs | Where-Object { $_ -and $_.id -ne $U.SekmeId })
+    Write-WuyJson $dosya ([ordered]@{
+        version     = 1
+        taskbarTabs = @($digerleri) + [ordered]@{
+            id = $U.SekmeId; scopes = @(@{ hostname = ([Uri]$U.Url).Host; prefix = '/' })
+            userContextId = 0; startUrl = $U.Url; name = $U.Ad
+        }
+    })
+    # Pencere ve görev çubuğu simgesi buradan okunur; yoksa Firefox genel bir küre gösterir.
+    $simge = Get-WuySimgeYolu $U.Id
+    $hedef = Join-Path $Profil "taskbartabs\icons\$($U.SekmeId).ico"
+    if (Test-Path -LiteralPath $simge) {
+        New-Item -ItemType Directory -Force (Split-Path $hedef) | Out-Null
+        Copy-Item -LiteralPath $simge -Destination $hedef -Force
+    } elseif (Test-Path -LiteralPath $hedef) { Remove-Item -LiteralPath $hedef -Force }
 }
 
 function Get-WuyGecerliAd([string]$Ad) {
@@ -251,6 +298,10 @@ function Write-WuyKisayol($U, [string]$Yol) {
     $k.IconLocation = if (Test-Path -LiteralPath $simge) { "$simge,0" } else { "$($U.Exe),0" }
     $k.Description = "Web uygulaması: $($U.Url) ($($U.TarayiciAd))"
     $k.Save()
+    # Pencere bu kimliği taşır; kısayolda da olunca görev çubuğunda aynı düğmede toplanırlar.
+    if ($U.Pencere -eq 'dugmeli') {
+        try { Initialize-WuyYerel; [Wuy.Yerel]::KisayolKimligi($Yol, $U.SekmeId) } catch { }
+    }
 }
 
 function Remove-WuyKisayol($U) {
@@ -271,6 +322,11 @@ function Save-WuyUygulama($U, [byte[]]$SimgeBayt) {
     if (-not $U.Exe -or -not (Test-Path -LiteralPath $U.Exe)) { throw 'Seçilen tarayıcı bulunamadı.' }
     $U.Ad = $U.Ad.Trim()
     $U.Motor = Get-WuyMotor $U.Exe
+    if ($U.Pencere -notin 'sayfa', 'dugmeli', 'tam') { throw 'Geçersiz pencere türü.' }
+    if ($U.Pencere -eq 'dugmeli') {
+        if (-not (Test-WuyDugmeli $U.Exe)) { throw 'Düğmeli pencere yalnızca Firefox ile kullanılabilir.' }
+        if (-not $U.SekmeId) { $U.SekmeId = [guid]::NewGuid().ToString() }
+    }
     $liste = [Collections.Generic.List[object]]::new()
     foreach ($x in Get-WuyUygulama) { $liste.Add($x) }
 
@@ -373,6 +429,6 @@ namespace Wuy {
 function New-WuyKayit {
     [pscustomobject]@{
         Id = ''; Ad = ''; Url = 'https://'; TarayiciAd = ''; Exe = ''; Motor = ''
-        TamPencere = $false; Masaustu = $false; Olusturma = ''
+        Pencere = 'sayfa'; SekmeId = ''; Masaustu = $false; Olusturma = ''
     }
 }
