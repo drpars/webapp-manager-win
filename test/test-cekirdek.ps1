@@ -41,6 +41,7 @@ foreach ($tar in ($t | Group-Object Motor | ForEach-Object { $_.Group[0] })) {
     if ($tar.Motor -eq 'gecko') {
         Assert-Wuy (Test-Path (Join-Path (Get-WuyProfilYolu $k.Id) 'chrome\userChrome.css')) 'userChrome.css yazıldı'
         Assert-Wuy ((Get-Content (Join-Path (Get-WuyProfilYolu $k.Id) 'user.js') -Raw) -match 'legacyUserProfileCustomizations') 'user.js yazıldı'
+        Assert-Wuy ((Get-Content (Join-Path (Get-WuyProfilYolu $k.Id) 'user.js') -Raw) -match 'automaticallyPopup", false') 'çeviri önerisi kapalı'
     } else {
         Assert-Wuy ($s.Arguments -match '--app=') 'uygulama penceresi kipi'
     }
