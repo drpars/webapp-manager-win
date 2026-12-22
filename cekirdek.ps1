@@ -414,10 +414,50 @@ namespace Wuy {
         [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr pencere, int oznitelik, ref int deger, int boyut);
 
+        [DllImport("shell32.dll", PreserveSig = false)]
+        static extern void SHGetPropertyStoreForWindow(IntPtr pencere, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ps);
+
+        // Mağazadan kurulan pwsh'ın paket kimliği süreç kimliğini ezer; pencereye yazılan kimlik ikisinden de önce gelir.
+        public static void PencereKimligi(IntPtr pencere, string id) {
+            Guid iid = typeof(IPropertyStore).GUID;
+            IPropertyStore ps;
+            SHGetPropertyStoreForWindow(pencere, ref iid, out ps);
+            KimlikYaz(ps, id);
+        }
+
+        delegate bool PencereIslevi(IntPtr h, IntPtr l);
+        [DllImport("user32.dll")] static extern bool EnumWindows(PencereIslevi f, IntPtr l);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SetProp(IntPtr h, string ad, IntPtr deger);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetProp(IntPtr h, string ad);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int komut);
+        [DllImport("user32.dll")] static extern IntPtr GetLastActivePopup(IntPtr h);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+
+        public static void PencereIsaretle(IntPtr pencere, string isaret) { SetProp(pencere, isaret, (IntPtr)1); }
+
+        // İşaretli pencereyi (açık bir alt penceresi varsa onu) öne getirir. Pencere yoksa false.
+        public static bool OneGetir(string isaret) {
+            IntPtr bulunan = IntPtr.Zero;
+            EnumWindows((h, l) => {
+                if (GetProp(h, isaret) == IntPtr.Zero || !IsWindowVisible(h)) return true;
+                bulunan = h; return false;
+            }, IntPtr.Zero);
+            if (bulunan == IntPtr.Zero) return false;
+            if (IsIconic(bulunan)) ShowWindow(bulunan, 9 /* SW_RESTORE */);
+            SetForegroundWindow(GetLastActivePopup(bulunan));
+            return true;
+        }
+
         public static void KisayolKimligi(string lnk, string id) {
             Guid iid = typeof(IPropertyStore).GUID;
             IPropertyStore ps;
             SHGetPropertyStoreFromParsingName(lnk, IntPtr.Zero, 2 /* GPS_READWRITE */, ref iid, out ps);
+            KimlikYaz(ps, id);
+        }
+
+        static void KimlikYaz(IPropertyStore ps, string id) {
             var k = new PropertyKey { FmtId = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Pid = 5 };
             var v = new PropVariant { Vt = 31 /* VT_LPWSTR */, Deger = Marshal.StringToCoTaskMemUni(id) };
             try { ps.SetValue(ref k, ref v); ps.Commit(); }

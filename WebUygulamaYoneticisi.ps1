@@ -26,6 +26,19 @@ Set-WuyKlasor $VeriKlasoru $KisayolKlasoru
 # Görev çubuğunda pwsh yerine bu uygulama olarak görünmek için (kur.ps1 kısayola aynı kimliği yazar)
 try { Initialize-WuyYerel; [Wuy.Yerel]::SetCurrentProcessExplicitAppUserModelID($script:WuyAumid) } catch { }
 
+# Aynı veri klasörüyle ikinci kez açılırsa yeni pencere yerine var olan öne gelir.
+$ozet = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script:WuyVeri.ToLowerInvariant()))).Substring(0, 16)
+$pencereIsareti = "$script:WuyAumid.$ozet"
+if (-not $EkranGoruntusu) {
+    $ilk = $false
+    $tekKopya = [Threading.Mutex]::new($true, "Local\$pencereIsareti", [ref]$ilk)
+    if (-not $ilk) {
+        # İlk kopya henüz penceresini açmamış olabilir
+        foreach ($i in 1..40) { if ([Wuy.Yerel]::OneGetir($pencereIsareti)) { break }; Start-Sleep -Milliseconds 200 }
+        return
+    }
+}
+
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase, System.Drawing
 
 # ---------------------------------------------------------------- Yardımcılar
@@ -351,6 +364,10 @@ if ($Tema) { $ayar.Tema = $Tema }
 Set-WuyTema $app $ayar.Tema
 
 $ana = ConvertFrom-WuyXaml $anaXaml
+$ana.Add_SourceInitialized({
+    $h = [Windows.Interop.WindowInteropHelper]::new($ana).Handle
+    try { [Wuy.Yerel]::PencereKimligi($h, $script:WuyAumid); [Wuy.Yerel]::PencereIsaretle($h, $pencereIsareti) } catch { }
+})
 $a = @{}; foreach ($n in 'Tema', 'Ozet', 'Liste', 'Bos', 'Ekle', 'Duzenle', 'Calistir', 'Eklenti', 'Sil', 'Klasor') { $a[$n] = $ana.FindName($n) }
 Use-WuyAccent $a.Ekle
 
